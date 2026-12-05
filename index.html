@@ -1618,7 +1618,8 @@ async function loadSiteImages() {
             externalFeatures: song.external_features || [],
             isTopSong: song.is_top_song === true ||
                 (Array.isArray(song.sections) && song.sections.includes("top")),
-            trackType: song.locked ? window.FSBRelease.label(song) : (release ? String(release.type || "album").toLowerCase() + " track" : "single"),
+            trackType: release && String(release.type).toLowerCase() === "ep" ? "EP" : release ? "ALBUM" : "SINGLE",
+            upcomingLabel: song.locked ? window.FSBRelease.label(song) : "",
             link: "artist.html?id=" + encodeURIComponent(song.artist_id)
         };
     }).sort(function(a, b) {
@@ -1680,13 +1681,18 @@ async function loadSiteImages() {
         cover.decoding = "async";
         card.appendChild(cover);
 
-        const subtitle = music.isTopSong ? "TOP SONG" :
-            (music.trackType === "single" ? "SINGLE" : music.trackType.toUpperCase());
+        const subtitle = music.trackType;
         const info = document.createElement("div");
         info.className = "music-card-info";
         info.innerHTML = '<div class="card-title">' + escapeHtml(music.title) +
             '</div><div class="card-artist"></div><div class="card-subtitle">' +
             escapeHtml(subtitle) + '</div>';
+        if (music.upcomingLabel) {
+            const note = document.createElement("span");
+            note.className = "fsb-upcoming-label";
+            note.textContent = music.upcomingLabel;
+            info.appendChild(note);
+        }
         card.appendChild(info);
 
         const creditLine = info.querySelector(".card-artist");
