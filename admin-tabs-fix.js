@@ -125,7 +125,9 @@ async function loadArtistProfile(id){
   const bp=document.getElementById('artistPageBackgroundPreview');if(bp)bp.innerHTML=a.background_image_url?'<img src="'+esc(a.background_image)+'" style="width:220px;height:120px;object-fit:cover;border:1px solid #242424">':'';;
  }catch(e){console.error('Artist profile load error:',e)}
 }
+let artistMusicRenderVersion=0;
 async function renderArtistMusic(artistId){
+ const version=++artistMusicRenderVersion;
  const songList=document.getElementById('artistSongsAdminList'),releaseList=document.getElementById('artistReleasesAdminList');
  if(songList)songList.innerHTML='<div class="admin-item"><div class="item-name">LOADING SINGLES...</div></div>';
  if(releaseList)releaseList.innerHTML='<div class="admin-item"><div class="item-name">LOADING ALBUMS / EPS...</div></div>';
@@ -135,14 +137,43 @@ async function renderArtistMusic(artistId){
    supabaseClient.from('artist_releases').select('*').eq('artist_id',artistId).order('created_at',{ascending:false})
   ]);
   if(sr.error)throw sr.error;if(rr.error)throw rr.error;
+  if(version!==artistMusicRenderVersion)return;
   const songs=sr.data||[],releases=rr.data||[];
-  renderSingles(songList,songs.filter(x=>!x.release_id && (!Array.isArray(x.sections) || x.sections.includes('singles'))));
+  renderSingles(songList,songs.filter(x=>!x.release_id));
   renderReleases(releaseList,releases,songs);
+  await renderArtistFeaturedSongs(artistId,version);
  }catch(e){
   console.error('Artist music manager error:',e);
   if(songList)songList.innerHTML='<div class="admin-item"><div class="item-name">COULD NOT LOAD SINGLES</div><div class="item-meta">'+escapeHtml(e.message||e)+'</div></div>';
   if(releaseList)releaseList.innerHTML='<div class="admin-item"><div class="item-name">COULD NOT LOAD ALBUMS / EPS</div><div class="item-meta">'+esc(e.message||e)+'</div></div>';
  }
+}
+async function renderArtistFeaturedSongs(artistId,version){
+ const list=document.getElementById('artistFeaturedSongsAdminList');if(!list)return;
+ list.innerHTML='<div class="item-meta">LOADING FEATURED SONGS...</div>';
+ try{
+  const result=await supabaseClient.from('artist_song_features').select('song_id,artist_songs(*)').eq('artist_id',artistId).order('song_id',{ascending:false});
+  if(result.error)throw result.error;
+  if(version!==artistMusicRenderVersion)return;
+  const songs=(result.data||[]).map(row=>row.artist_songs).filter(song=>song&&String(song.artist_id)!==String(artistId));
+  list.replaceChildren();
+  if(!songs.length){list.innerHTML='<div class="item-meta">NO FEATURED SONGS</div>';return;}
+  const ids=[...new Set(songs.map(song=>song.artist_id).filter(Boolean))];
+  const artists=ids.length?await supabaseClient.from('artists').select('id,name').in('id',ids):{data:[]};
+  if(version!==artistMusicRenderVersion)return;
+  const names=new Map((artists.data||[]).map(artist=>[String(artist.id),artist.name]));
+  for(const song of songs){
+   const row=document.createElement('div');row.className='admin-item';
+   const info=document.createElement('div'),title=document.createElement('div'),meta=document.createElement('div');
+   title.className='item-name';title.textContent=song.title||'Untitled';
+   meta.className='item-meta';meta.textContent='FEATURED ARTIST · PRIMARY ARTIST: '+(names.get(String(song.artist_id))||'Artist');
+   info.append(title,meta);row.append(info);
+   if(!window.FSBArtistAccess?.isArtist()){
+    const edit=document.createElement('button');edit.type='button';edit.className='button';edit.textContent='EDIT SONG';edit.onclick=()=>window.editArtistSong(song.id);row.append(edit);
+   }
+   list.append(row);
+  }
+ }catch(error){if(version===artistMusicRenderVersion)list.textContent='Could not load featured songs: '+(error.message||error);}
 }
 function renderSingles(list,songs){
  if(!list)return;
